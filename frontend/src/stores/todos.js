@@ -1,9 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 
-const API = 'http://localhost:9000/todos'
-const WS_URL = 'ws://localhost:9000/ws'
-const NETWORK_ERROR = 'Impossible de joindre le serveur (port 9000).'
+// L'URL de l'API peut être configurée avec VITE_API_BASE_URL.
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:9000')
+  .replace(/\/$/, '')
+const API = `${API_BASE_URL}/todos`
+const WS_URL = `${API_BASE_URL.replace(/^http/, 'ws')}/ws`
+const NETWORK_ERROR = 'Impossible de joindre le serveur. Vérifiez que l’API est démarrée.'
 
 // Le store Pinia centralise l'état et la logique de l'application
 export const useTodosStore = defineStore('todos', () => {
@@ -28,7 +31,7 @@ export const useTodosStore = defineStore('todos', () => {
   // Nombre de tâches non terminées
   const remaining = computed(() => todos.value.filter(t => !t.done).length)
 
-  //  Appel HTTP commun : gère les erreurs réseau et serveur 
+  // Appel HTTP commun : gère les erreurs réseau et serveur
   async function request(url, options) {
     try {
       const res = await fetch(url, options)
@@ -49,7 +52,6 @@ export const useTodosStore = defineStore('todos', () => {
     }
   }
 
-  // Actions 
   // Charge la liste (silent = sans afficher "Chargement…")
   async function load(silent = false) {
     if (!silent) loading.value = true
@@ -93,24 +95,30 @@ export const useTodosStore = defineStore('todos', () => {
   // Ouvre la connexion ; à chaque message du serveur on recharge la liste
   function connect() {
     closedByUser = false
+    if (socket && socket.readyState === WebSocket.OPEN) return
+
     socket = new WebSocket(WS_URL)
     socket.onopen = () => {
       live.value = true
       load(true)
     }
     socket.onmessage = () => load(true)
-    // Si la connexion se coupe, on réessaie toutes les 2 secondes
     socket.onclose = () => {
       live.value = false
       if (!closedByUser) retryTimer = setTimeout(connect, 2000)
     }
+    socket.onerror = () => socket.close()
   }
 
   // Ferme proprement la connexion
   function disconnect() {
     closedByUser = true
     clearTimeout(retryTimer)
-    if (socket) socket.close()
+    if (socket) {
+      socket.close()
+      socket = null
+    }
+    live.value = false
   }
 
   return {
