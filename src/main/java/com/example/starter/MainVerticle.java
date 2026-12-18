@@ -53,7 +53,7 @@ public class MainVerticle extends VerticleBase {
   }
 
   private void list(RoutingContext ctx) {
-    String done = ctx.request().getParam("done"); // ?done=true
+    String done = ctx.request().getParam("done"); 
     JsonArray result = new JsonArray();
     for (JsonObject t : todos.values()) {
       if (done == null || t.getBoolean("done") == Boolean.parseBoolean(done)) {
@@ -104,7 +104,6 @@ public class MainVerticle extends VerticleBase {
     }
   }
 
-  // Kay3ti l todo, wla kaysift 400/404 w kayrja3 null
   private JsonObject find(RoutingContext ctx) {
     int id;
     try {
