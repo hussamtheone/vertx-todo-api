@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, onBeforeUnmount } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useTodosStore } from './stores/todos'
 
@@ -19,7 +19,14 @@ async function submit() {
   if (ok) title.value = ''
 }
 
-onMounted(store.load)
+onMounted(() => {
+  store.load()
+  store.connect()
+})
+
+onBeforeUnmount(() => {
+  store.disconnect()
+})
 </script>
 
 <template>
