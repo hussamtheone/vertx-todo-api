@@ -1,27 +1,30 @@
 package com.example.starter;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.time.Instant;
 
 import io.vertx.core.Future;
 import io.vertx.core.VerticleBase;
+import io.vertx.core.http.HttpMethod;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
+import io.vertx.ext.mongo.FindOptions;
+import io.vertx.ext.mongo.MongoClient;
+import io.vertx.ext.mongo.UpdateOptions;
 import io.vertx.ext.web.Router;
 import io.vertx.ext.web.RoutingContext;
 import io.vertx.ext.web.handler.BodyHandler;
+import io.vertx.ext.web.handler.CorsHandler;
 
 public class MainVerticle extends VerticleBase {
 
-  private final Map<Integer, JsonObject> todos = new LinkedHashMap<>();
-  private final AtomicInteger seq = new AtomicInteger();
+  private static final String COLLECTION = "todos";
 
   private final int port;
   private volatile int actualPort;
+  private MongoClient mongo;
 
   public MainVerticle() {
-            this(9000);
+    this(9000);
   }
 
   public MainVerticle(int port) {
@@ -34,7 +37,21 @@ public class MainVerticle extends VerticleBase {
 
   @Override
   public Future<?> start() {
+    JsonObject config = new JsonObject()
+        .put("connection_string", "mongodb://localhost:27017")
+        .put("db_name", "todos_db")
+        .put("useObjectId", true);
+    mongo = MongoClient.createShared(vertx, config);
+
     Router router = Router.router(vertx);
+
+    router.route().handler(CorsHandler.create()
+        .addOrigin("http://localhost:5173")
+        .allowedMethod(HttpMethod.GET)
+        .allowedMethod(HttpMethod.POST)
+        .allowedMethod(HttpMethod.PUT)
+        .allowedMethod(HttpMethod.DELETE)
+        .allowedHeader("Content-Type"));
     router.route().handler(BodyHandler.create());
 
     router.get("/todos").handler(this::list);
@@ -53,19 +70,32 @@ public class MainVerticle extends VerticleBase {
   }
 
   private void list(RoutingContext ctx) {
-    String done = ctx.request().getParam("done"); 
-    JsonArray result = new JsonArray();
-    for (JsonObject t : todos.values()) {
-      if (done == null || t.getBoolean("done") == Boolean.parseBoolean(done)) {
-        result.add(t);
-      }
+    String done = ctx.request().getParam("done");
+    JsonObject query = new JsonObject();
+    if (done != null) {
+      query.put("done", Boolean.parseBoolean(done));
     }
-    ctx.json(result);
+    mongo.find(COLLECTION, query)
+        .onSuccess(docs -> {
+          JsonArray result = new JsonArray();
+          docs.forEach(d -> result.add(toDto(d)));
+          ctx.json(result);
+        })
+        .onFailure(err -> error(ctx, 500, err.getMessage()));
   }
 
   private void getOne(RoutingContext ctx) {
-    JsonObject todo = find(ctx);
-    if (todo != null) ctx.json(todo);
+    JsonObject query = byId(ctx);
+    if (query == null) return;
+    mongo.findOne(COLLECTION, query, null)
+        .onSuccess(doc -> {
+          if (doc == null) {
+            error(ctx, 404, "todo ma kaynach");
+          } else {
+            ctx.json(toDto(doc));
+          }
+        })
+        .onFailure(err -> error(ctx, 500, err.getMessage()));
   }
 
   private void create(RoutingContext ctx) {
@@ -80,41 +110,72 @@ public class MainVerticle extends VerticleBase {
       error(ctx, 400, "title obligatoire");
       return;
     }
-    int id = seq.incrementAndGet();
-    JsonObject todo = new JsonObject()
-        .put("id", id).put("title", title.trim()).put("done", false);
-    todos.put(id, todo);
-    ctx.response().setStatusCode(201);
-    ctx.json(todo);
+    JsonObject doc = new JsonObject()
+        .put("title", title.trim())
+        .put("done", false)
+        .put("createdAt", Instant.now().toString());
+
+    mongo.save(COLLECTION, doc)
+        .onSuccess(id -> {
+          doc.put("_id", id);
+          ctx.response().setStatusCode(201);
+          ctx.json(toDto(doc));
+        })
+        .onFailure(err -> error(ctx, 500, err.getMessage()));
   }
 
   private void markDone(RoutingContext ctx) {
-    JsonObject todo = find(ctx);
-    if (todo != null) {
-      todo.put("done", true);
-      ctx.json(todo);
-    }
+    JsonObject query = byId(ctx);
+    if (query == null) return;
+    JsonObject update = new JsonObject()
+        .put("$set", new JsonObject().put("done", true));
+
+    mongo.findOneAndUpdateWithOptions(
+            COLLECTION, query, update,
+            new FindOptions(),
+            new UpdateOptions().setReturningNewDocument(true))
+        .onSuccess(doc -> {
+          if (doc == null) {
+            error(ctx, 404, "todo ma kaynach");
+          } else {
+            ctx.json(toDto(doc));
+          }
+        })
+        .onFailure(err -> error(ctx, 500, err.getMessage()));
   }
 
   private void delete(RoutingContext ctx) {
-    JsonObject todo = find(ctx);
-    if (todo != null) {
-      todos.remove(todo.getInteger("id"));
-      ctx.response().setStatusCode(204).end();
-    }
+    JsonObject query = byId(ctx);
+    if (query == null) return;
+    mongo.removeDocument(COLLECTION, query)
+        .onSuccess(result -> {
+          if (result.getRemovedCount() == 0) {
+            error(ctx, 404, "todo ma kaynach");
+          } else {
+            ctx.response().setStatusCode(204).end();
+          }
+        })
+        .onFailure(err -> error(ctx, 500, err.getMessage()));
   }
 
-  private JsonObject find(RoutingContext ctx) {
-    int id;
-    try {
-      id = Integer.parseInt(ctx.pathParam("id"));
-    } catch (NumberFormatException e) {
-      error(ctx, 400, "id khass ykon raqm");
+  private JsonObject byId(RoutingContext ctx) {
+    String id = ctx.pathParam("id");
+    if (id == null || !id.matches("[0-9a-fA-F]{24}")) {
+      error(ctx, 400, "id ghalat");
       return null;
     }
-    JsonObject todo = todos.get(id);
-    if (todo == null) error(ctx, 404, "todo ma kaynach");
-    return todo;
+    return new JsonObject().put("_id", id);
+  }
+
+  private JsonObject toDto(JsonObject doc) {
+    JsonObject dto = doc.copy();
+    Object id = dto.getValue("_id");
+    dto.remove("_id");
+    if (id instanceof JsonObject) {
+      id = ((JsonObject) id).getString("$oid");
+    }
+    dto.put("id", id);
+    return dto;
   }
 
   private void error(RoutingContext ctx, int status, String msg) {

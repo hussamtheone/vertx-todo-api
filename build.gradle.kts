@@ -32,6 +32,7 @@ dependencies {
   testImplementation("io.vertx:vertx-junit5")
   testImplementation("org.junit.jupiter:junit-jupiter:$junitJupiterVersion")
   testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+  implementation("io.vertx:vertx-mongo-client")
 }
 
 java {
