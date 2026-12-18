@@ -29,7 +29,7 @@ public class MainVerticle extends VerticleBase {
   private MongoClient mongo;
 
   public MainVerticle() {
-    this(9000);
+    this(AppConfig.PORT);
   }
 
   public MainVerticle(int port) {
@@ -45,16 +45,16 @@ public class MainVerticle extends VerticleBase {
   public Future<?> start() {
     // 1. Connexion à MongoDB (client asynchrone, non bloquant)
     JsonObject config = new JsonObject()
-        .put("connection_string", "mongodb://localhost:27017")
-        .put("db_name", "todos_db")
+        .put("connection_string", AppConfig.MONGO_URL)
+        .put("db_name", AppConfig.MONGO_DATABASE)
         .put("useObjectId", true);
     mongo = MongoClient.createShared(vertx, config);
 
     Router router = Router.router(vertx);
 
-    // 2. CORS : autorise le frontend Vue (port 5173) à appeler l'API
+    // 2. CORS : autorise l'origine du frontend configurée dans l'environnement
     router.route().handler(CorsHandler.create()
-        .addOrigin("http://localhost:5173")
+        .addOrigin(AppConfig.CORS_ORIGIN)
         .allowedMethod(HttpMethod.GET)
         .allowedMethod(HttpMethod.POST)
         .allowedMethod(HttpMethod.PUT)
