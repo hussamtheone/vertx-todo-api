@@ -1,110 +1,215 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
+import { storeToRefs } from 'pinia'
+import { useTodosStore } from './stores/todos'
 
-const API = 'http://localhost:9000/todos'
+const store = useTodosStore()
+const { shown, todos, filter, error, loading, remaining } = storeToRefs(store)
 
-const todos = ref([])
 const title = ref('')
-const error = ref('')
-const filter = ref('all')
 
-async function load() {
-  try {
-    const res = await fetch(API)
-    todos.value = await res.json()
-    error.value = ''
-  } catch (e) {
-    error.value = 'Ma9dertch nt-connecta l server (port 9000)'
-  }
+const filters = [
+  { key: 'all', label: 'Toutes' },
+  { key: 'todo', label: 'À faire' },
+  { key: 'done', label: 'Terminées' }
+]
+
+async function submit() {
+  const ok = await store.add(title.value)
+  if (ok) title.value = ''
 }
 
-async function add() {
-  const t = title.value.trim()
-  if (!t) return
-  try {
-    const res = await fetch(API, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ title: t })
-    })
-    if (!res.ok) {
-      const data = await res.json()
-      error.value = data.error || 'Error'
-      return
-    }
-    title.value = ''
-    await load()
-  } catch (e) {
-    error.value = 'Ma9dertch nt-connecta l server (port 9000)'
-  }
-}
-
-async function markDone(todo) {
-  await fetch(`${API}/${todo.id}/done`, { method: 'PUT' })
-  await load()
-}
-
-async function remove(todo) {
-  await fetch(`${API}/${todo.id}`, { method: 'DELETE' })
-  await load()
-}
-
-const shown = computed(() => {
-  if (filter.value === 'done') return todos.value.filter(t => t.done)
-  if (filter.value === 'todo') return todos.value.filter(t => !t.done)
-  return todos.value
-})
-
-onMounted(load)
+onMounted(store.load)
 </script>
 
 <template>
-  <main class="app">
-    <h1>Task Manager</h1>
-    <p class="sub">Vue.js + Vert.x + MongoDB</p>
+  <div class="page">
+    <main class="card">
+      <header class="header">
+        <h1>Task Manager</h1>
+        <p class="subtitle">Vue.js · Pinia · Vert.x · MongoDB</p>
+      </header>
 
-    <form class="add" @submit.prevent="add">
-      <input v-model="title" placeholder="Zid task jdida..." />
-      <button type="submit">Zid</button>
-    </form>
+      <form class="add" @submit.prevent="submit">
+        <input
+          v-model="title"
+          type="text"
+          placeholder="Ajouter une nouvelle tâche…"
+          aria-label="Titre de la tâche"
+          maxlength="120"
+        />
+        <button type="submit" class="btn primary">Ajouter</button>
+      </form>
 
-    <p v-if="error" class="error">{{ error }}</p>
+      <p v-if="error" class="alert" role="alert">{{ error }}</p>
 
-    <div class="filters">
-      <button :class="{ on: filter === 'all' }" @click="filter = 'all'">Kol chi</button>
-      <button :class="{ on: filter === 'todo' }" @click="filter = 'todo'">Mazal</button>
-      <button :class="{ on: filter === 'done' }" @click="filter = 'done'">Salat</button>
-    </div>
+      <nav class="filters" aria-label="Filtres">
+        <button
+          v-for="f in filters"
+          :key="f.key"
+          type="button"
+          class="chip"
+          :class="{ active: filter === f.key }"
+          @click="store.setFilter(f.key)"
+        >
+          {{ f.label }}
+        </button>
+      </nav>
 
-    <ul>
-      <li v-for="t in shown" :key="t.id" :class="{ done: t.done }">
-        <span>{{ t.title }}</span>
-        <span class="actions">
-          <button v-if="!t.done" @click="markDone(t)">Salat</button>
-          <button class="del" @click="remove(t)">Ms7</button>
+      <p v-if="loading" class="info">Chargement…</p>
+
+      <ul v-else-if="shown.length" class="list">
+        <li v-for="t in shown" :key="t.id" class="item" :class="{ done: t.done }">
+          <span class="dot" :class="{ on: t.done }" aria-hidden="true">
+            <template v-if="t.done">✓</template>
+          </span>
+          <span class="label">{{ t.title }}</span>
+          <span class="actions">
+            <button
+              v-if="!t.done"
+              type="button"
+              class="btn small success"
+              @click="store.markDone(t)"
+            >
+              Terminer
+            </button>
+            <button type="button" class="btn small danger" @click="store.remove(t)">
+              Supprimer
+            </button>
+          </span>
+        </li>
+      </ul>
+
+      <p v-else-if="!error" class="info">
+        {{ todos.length ? 'Aucune tâche dans ce filtre.' : 'Aucune tâche pour le moment.' }}
+      </p>
+
+      <footer class="footer">
+        <span>
+          {{ remaining }} tâche{{ remaining > 1 ? 's' : '' }}
+          restante{{ remaining > 1 ? 's' : '' }}
         </span>
-      </li>
-    </ul>
-
-    <p v-if="!shown.length && !error" class="empty">Ma kayn ta task.</p>
-  </main>
+        <span>{{ todos.length }} au total</span>
+      </footer>
+    </main>
+  </div>
 </template>
 
 <style scoped>
-.app { max-width: 520px; margin: 40px auto; font-family: system-ui, sans-serif; padding: 0 16px; }
-h1 { margin-bottom: 0; color: #7f3fbf; }
-.sub { margin-top: 4px; color: #777; }
-.add { display: flex; gap: 8px; margin: 16px 0; }
-.add input { flex: 1; padding: 8px 10px; border: 1px solid #ccc; border-radius: 6px; }
-button { padding: 8px 12px; border: none; border-radius: 6px; background: #7f3fbf; color: #fff; cursor: pointer; }
-.filters { display: flex; gap: 6px; margin-bottom: 12px; }
-.filters button { background: #eee; color: #333; }
-.filters button.on { background: #7f3fbf; color: #fff; }
-ul { list-style: none; padding: 0; }
-li { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; }
-li.done span:first-child { text-decoration: line-through; color: #999; }
-.actions { display: flex; gap: 6px; }
-.del { background: #d9534f; }
-.error { color: #d9534f; }
-.empty { color: #999; }
+.page {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 48px 16px;
+}
+
+.card {
+  width: 100%;
+  max-width: 560px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 28px;
+  box-shadow: 0 10px 30px rgba(127, 63, 191, 0.08);
+}
+
+.header { text-align: center; margin-bottom: 24px; }
+.header h1 { margin: 0; font-size: 2rem; line-height: 1.2; color: var(--primary); }
+.subtitle { margin: 6px 0 0; font-size: 0.9rem; color: var(--muted); }
+
+.add { display: flex; gap: 8px; margin-bottom: 16px; }
+.add input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+}
+.add input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(127, 63, 191, 0.15);
+}
+
+.btn {
+  border: none;
+  border-radius: 10px;
+  padding: 11px 18px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.05s;
+}
+.btn:active { transform: translateY(1px); }
+.btn.primary { background: var(--primary); color: #fff; }
+.btn.primary:hover { background: var(--primary-dark); }
+.btn.small { padding: 6px 12px; font-size: 0.82rem; }
+.btn.success { background: #e6f6ec; color: var(--success); }
+.btn.success:hover { background: #d3efdd; }
+.btn.danger { background: #fdecec; color: var(--danger); }
+.btn.danger:hover { background: #fadada; }
+
+.alert {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fdecec;
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+
+.filters { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.chip {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 0.88rem;
+}
+.chip:hover { border-color: var(--primary); color: var(--primary); }
+.chip.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+.list { list-style: none; margin: 0; padding: 0; }
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--border);
+}
+.dot {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  color: #fff;
+}
+.dot.on { background: var(--success); border-color: var(--success); }
+.label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.item.done .label { text-decoration: line-through; color: var(--muted); }
+.actions { display: flex; gap: 6px; flex: none; }
+
+.info { text-align: center; color: var(--muted); padding: 28px 0; margin: 0; }
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+@media (max-width: 480px) {
+  .card { padding: 20px; }
+  .item { flex-wrap: wrap; }
+  .actions { width: 100%; justify-content: flex-end; }
+}
 </style>
