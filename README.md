@@ -1,110 +1,232 @@
-# Task Manager (Vert.x + Vue.js + MongoDB)
+# Task Manager
 
-Application full-stack de gestion de tâches, construite avec Java, Vert.x, Vue.js et MongoDB.
+Full-stack task management application built with **Java 17, Vert.x 5, Vue.js 3 and MongoDB**.
+
+The application allows users to create, retrieve, complete and delete tasks. It also supports real-time updates through WebSockets.
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Technologies](#technologies)
+- [Architecture](#architecture)
+- [Project Structure](#project-structure)
+- [Prerequisites](#prerequisites)
+- [Configuration](#configuration)
+- [Installation](#installation)
+- [API Endpoints](#api-endpoints)
+
+## Overview
+
+Task Manager is a full-stack application composed of:
+
+- A REST API developed with Vert.x.
+- A Vue.js frontend.
+- A MongoDB database.
+- Real-time communication using WebSockets and Vert.x Event Bus.
 
 ## Technologies
 
-- **Backend** : Java 17, Vert.x 5, Vert.x Web, Vert.x MongoDB Client, Gradle
-- **Frontend** : Vue.js 3, Pinia, Vite
-- **Base de données** : MongoDB
-- **Communication temps réel** : WebSocket + Vert.x Event Bus
+| Component | Technologies |
+|---|---|
+| Backend | Java 17, Vert.x 5, Gradle |
+| Frontend | Vue.js 3, Pinia, Vite |
+| Database | MongoDB |
+| Communication | REST API, WebSocket |
+| Build Tool | Gradle |
 
 ## Architecture
 
 ```text
-Vue.js + Pinia  ->  HTTP/JSON + WebSocket  ->  Vert.x  ->  MongoDB
-  (port 5173)             (port 9000)                     (port 27017)
+       FRONTEND
+       Vue.js 3
+       Pinia + Vite
+           |
+           | HTTP / JSON
+           | WebSocket
+           |
+           v
+       BACKEND
+       Java 17
+       Vert.x 5
+           |
+           v
+       DATABASE
+       MongoDB
 ```
 
-Le backend utilise les opérations asynchrones de Vert.x pour éviter de bloquer l'event loop. Les changements de tâches sont diffusés aux clients connectés via WebSocket.
+### Default Ports
 
-## Prérequis
+- Frontend: `5173`
+- Backend: `9000`
+- MongoDB: `27017`
 
-- JDK 17 ou plus
-- Node.js 20 ou plus
-- MongoDB en cours d'exécution
+## Project Structure
+
+```text
+vertx-todo-api/
+│
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   └── stores/
+│   ├── .env.example
+│   └── package.json
+│
+├── src/
+│   └── main/
+│       └── java/
+│           └── com/example/starter/
+│               ├── AppConfig.java
+│               └── MainVerticle.java
+│
+├── gradle/
+│   └── wrapper/
+│
+├── .env.example
+├── .gitignore
+├── README.md
+├── build.gradle.kts
+├── settings.gradle.kts
+├── gradlew
+└── gradlew.bat
+```
+
+## Prerequisites
+
+Before running the application, install:
+
+- Java JDK 17 or later.
+- Node.js 20 or later.
+- npm.
+- MongoDB.
+- Git.
 
 ## Configuration
 
-La configuration du backend est centralisée dans `AppConfig.java`. Les variables d'environnement sont prioritaires ; les valeurs indiquées ci-dessous sont utilisées par défaut pour faciliter le démarrage local.
+The backend configuration is managed through environment variables.
 
-| Variable | Description | Valeur par défaut |
-|---|---|---|
-| `PORT` | Port HTTP du backend | `9000` |
-| `MONGO_URL` | URL de connexion MongoDB | `mongodb://localhost:27017` |
-| `MONGO_DATABASE` | Nom de la base MongoDB | `todos_db` |
-| `CORS_ORIGIN` | Origine autorisée du frontend | `http://localhost:5173` |
-| `VITE_API_BASE_URL` | URL de base de l'API pour le frontend | `http://localhost:9000` |
+| Variable | Default Value |
+|---|---|
+| `PORT` | `9000` |
+| `MONGO_URL` | `mongodb://localhost:27017` |
+| `MONGO_DATABASE` | `todos_db` |
+| `CORS_ORIGIN` | `http://localhost:5173` |
 
-### Backend
 
-Copiez `.env.example` comme référence pour les variables nécessaires. Java ne charge pas automatiquement un fichier `.env` : définissez les variables dans votre terminal ou dans la configuration d'exécution de votre IDE.
+### Backend Configuration
 
-Exemple PowerShell (Windows) :
+Example using Windows PowerShell:
 
 ```powershell
 $env:PORT="9000"
 $env:MONGO_URL="mongodb://localhost:27017"
 $env:MONGO_DATABASE="todos_db"
 $env:CORS_ORIGIN="http://localhost:5173"
+```Java does not load `.env` files automatically. Backend environment variables must be configured in the terminal or IDE run configuration before starting the application.
+
+### Frontend Configuration
+
+Create a `.env` file inside the `frontend` directory using `.env.example` as a reference.
+
+```env
+VITE_API_BASE_URL=http://localhost:9000
 ```
 
-Exemple Bash (Linux/macOS) :
+### 1. Clone the repository
 
 ```bash
-export PORT=9000
-export MONGO_URL=mongodb://localhost:27017
-export MONGO_DATABASE=todos_db
-export CORS_ORIGIN=http://localhost:5173
+git clone https://github.com/hussamtheone/vertx-todo-api.git
+cd vertx-todo-api
 ```
 
-### Frontend
+### 2. Start MongoDB
 
-Le frontend utilise Vite. Pour personnaliser l'URL de l'API, copiez `frontend/.env.example` vers `frontend/.env` puis modifiez `VITE_API_BASE_URL`. Vite charge automatiquement ce fichier au démarrage.
+Make sure MongoDB is running locally.
 
-Les variables préfixées par `VITE_` sont intégrées au code client et visibles dans le navigateur : n'y placez jamais de mot de passe, jeton ou autre secret.
+### 3. Start the Backend
 
-## Installation et démarrage
+From the project root:
 
-1. Démarrez MongoDB.
-2. Démarrez le backend depuis la racine du projet :
+Windows:
 
-   Windows :
-   ```powershell
-   .\gradlew.bat run
-   ```
+```powershell
+.\gradlew.bat run
+```
 
-   Linux/macOS :
-   ```bash
-   ./gradlew run
-   ```
+Linux/macOS:
 
-3. Dans un autre terminal, installez et démarrez le frontend :
+```bash
+./gradlew run
+```
 
-   ```bash
-   cd frontend
-   npm install
-   npm run dev
-   ```
+### 4. Start the Frontend
 
-4. Ouvrez http://localhost:5173.
+Open another terminal:
 
-## API REST
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-| Méthode | Route | Description |
+### 5. Access the Application
+
+Frontend:
+
+http://localhost:5173
+
+Backend:
+
+http://localhost:9000
+
+## API Endpoints
+
+| Method | Endpoint | Description |
 |---|---|---|
-| GET | `/todos` | Liste des tâches (`?done=true` pour filtrer) |
-| GET | `/todos/:id` | Détail d'une tâche |
-| POST | `/todos` | Créer une tâche (`{"title":"..."}`) |
-| PUT | `/todos/:id/done` | Marquer comme terminée |
-| DELETE | `/todos/:id` | Supprimer une tâche |
+| GET | `/todos` | Retrieve all tasks |
+| GET | `/todos/:id` | Retrieve a task |
+| POST | `/todos` | Create a task |
+| PUT | `/todos/:id/done` | Mark a task as completed |
+| DELETE | `/todos/:id` | Delete a task |
 
-Codes d'erreur : `400` (données invalides), `404` (tâche introuvable), `500` (erreur serveur).
+### Example: Create a Task
 
-## Structure utile
+Request:
 
-- `src/main/java/com/example/starter/AppConfig.java` : configuration centralisée du backend.
-- `src/main/java/com/example/starter/MainVerticle.java` : serveur HTTP, routes REST, MongoDB et WebSocket.
-- `frontend/src/stores/todos.js` : état Pinia, appels API et connexion WebSocket.
-- `.env.example` : exemple de variables du backend.
-- `frontend/.env.example` : exemple de configuration du frontend.
+```json
+{
+  "title": "Learn Vert.x"
+}
+```
+
+Endpoint:
+
+```http
+POST /todos
+```
+
+## Error Handling
+
+| Status Code | Description |
+|---|---|
+| 400 | Invalid request |
+| 404 | Task not found |
+| 500 | Internal server error |
+
+## Environment Variables and Security
+
+- Never commit `.env` files containing private configuration.
+- Use `.env.example` to document required variables.
+- Never expose database credentials or private tokens in frontend environment variables.
+
+## Author
+
+**Hossam Hasnaoui**
+
+GitHub: https://github.com/hussamtheone
+
+---
+
+Built with Java, Vert.x, Vue.js and MongoDB.
