@@ -89,4 +89,29 @@ public class TestMainVerticle {
           ctx.completeNow();
         }));
   }
+
+  @Test
+  void delete_todo_by_id(Vertx vertx, VertxTestContext ctx) {
+    WebClient client = WebClient.create(vertx);
+    int port = verticle.port();
+    String title = "Delete-Test-" + java.util.UUID.randomUUID();
+
+    client.post(port, "localhost", "/todos")
+        .sendJsonObject(new JsonObject().put("title", title))
+        .compose(response -> {
+          ctx.verify(() -> assertEquals(201, response.statusCode()));
+
+          String id = response.bodyAsJsonObject().getString("id");
+
+          return client.delete(port, "localhost", "/todos/" + id).send()
+              .compose(deleteResponse -> {
+                ctx.verify(() -> assertEquals(204, deleteResponse.statusCode()));
+                return client.get(port, "localhost", "/todos/" + id).send();
+              });
+        })
+        .onComplete(ctx.succeeding(response -> {
+          ctx.verify(() -> assertEquals(404, response.statusCode()));
+          ctx.completeNow();
+        }));
+  }
 }
