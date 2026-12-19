@@ -1,6 +1,9 @@
+
 package com.example.starter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -14,26 +17,37 @@ import io.vertx.junit5.VertxTestContext;
 @ExtendWith(VertxExtension.class)
 public class TestMainVerticle {
 
+  private MainVerticle verticle;
+
   @BeforeEach
   void deploy(Vertx vertx, VertxTestContext ctx) {
-    vertx.deployVerticle(new MainVerticle())
+    verticle = new MainVerticle(0);
+
+    vertx.deployVerticle(verticle)
         .onComplete(ctx.succeedingThenComplete());
   }
 
   @Test
   void create_then_list(Vertx vertx, VertxTestContext ctx) {
     WebClient client = WebClient.create(vertx);
+    int port = verticle.port();
+    String title = "Test-" + java.util.UUID.randomUUID();
 
-    client.post(8888, "localhost", "/todos")
-        .sendJsonObject(new JsonObject().put("title", "Test"))
+    client.post(port, "localhost", "/todos")
+        .sendJsonObject(new JsonObject().put("title", title))
         .compose(r -> {
           ctx.verify(() -> assertEquals(201, r.statusCode()));
-          return client.get(8888, "localhost", "/todos").send();
+          return client.get(port, "localhost", "/todos").send();
         })
         .onComplete(ctx.succeeding(r -> {
           ctx.verify(() -> {
             assertEquals(200, r.statusCode());
-            assertEquals(1, r.bodyAsJsonArray().size());
+
+            boolean found = r.bodyAsJsonArray().stream()
+                .anyMatch(item -> title.equals(
+                    ((JsonObject) item).getString("title")));
+
+            assertTrue(found, "Created task should exist in the list");
           });
           ctx.completeNow();
         }));
@@ -41,8 +55,10 @@ public class TestMainVerticle {
 
   @Test
   void missing_title_returns_400(Vertx vertx, VertxTestContext ctx) {
+    int port = verticle.port();
+
     WebClient.create(vertx)
-        .post(8888, "localhost", "/todos")
+        .post(port, "localhost", "/todos")
         .sendJsonObject(new JsonObject())
         .onComplete(ctx.succeeding(r -> {
           ctx.verify(() -> assertEquals(400, r.statusCode()));
