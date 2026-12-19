@@ -1,4 +1,3 @@
-
 package com.example.starter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -62,6 +61,31 @@ public class TestMainVerticle {
         .sendJsonObject(new JsonObject())
         .onComplete(ctx.succeeding(r -> {
           ctx.verify(() -> assertEquals(400, r.statusCode()));
+          ctx.completeNow();
+        }));
+  }
+
+  @Test
+  void get_todo_by_id(Vertx vertx, VertxTestContext ctx) {
+    WebClient client = WebClient.create(vertx);
+    int port = verticle.port();
+    String title = "Get-Test-" + java.util.UUID.randomUUID();
+
+    client.post(port, "localhost", "/todos")
+        .sendJsonObject(new JsonObject().put("title", title))
+        .compose(response -> {
+          ctx.verify(() -> assertEquals(201, response.statusCode()));
+
+          String id = response.bodyAsJsonObject().getString("id");
+
+          return client.get(port, "localhost", "/todos/" + id).send();
+        })
+        .onComplete(ctx.succeeding(response -> {
+          ctx.verify(() -> {
+            assertEquals(200, response.statusCode());
+            assertEquals(title,
+                response.bodyAsJsonObject().getString("title"));
+          });
           ctx.completeNow();
         }));
   }
