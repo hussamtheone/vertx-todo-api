@@ -114,4 +114,29 @@ public class TestMainVerticle {
           ctx.completeNow();
         }));
   }
+
+  @Test
+  void complete_todo_by_id(Vertx vertx, VertxTestContext ctx) {
+    WebClient client = WebClient.create(vertx);
+    int port = verticle.port();
+    String title = "Complete-Test-" + java.util.UUID.randomUUID();
+
+    client.post(port, "localhost", "/todos")
+        .sendJsonObject(new JsonObject().put("title", title))
+        .compose(response -> {
+          ctx.verify(() -> assertEquals(201, response.statusCode()));
+
+          String id = response.bodyAsJsonObject().getString("id");
+
+          return client.put(port, "localhost", "/todos/" + id + "/done")
+              .send();
+        })
+        .onComplete(ctx.succeeding(response -> {
+          ctx.verify(() -> {
+            assertEquals(200, response.statusCode());
+            assertTrue(response.bodyAsJsonObject().getBoolean("done"));
+          });
+          ctx.completeNow();
+        }));
+  }
 }
