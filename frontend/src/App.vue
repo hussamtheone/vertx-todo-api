@@ -1,32 +1,48 @@
-<script setup>
-import { ref, onMounted, onBeforeUnmount } from 'vue'
-import { storeToRefs } from 'pinia'
+<script>
+import { mapState, mapActions } from 'pinia'
 import { useTodosStore } from './stores/todos'
 
-const store = useTodosStore()
-const { shown, todos, filter, error, loading, remaining } = storeToRefs(store)
+export default {
+  name: 'App',
 
-const title = ref('')
+  // Données locales du composant
+  data() {
+    return {
+      title: '',
+      filters: [
+        { key: 'all', label: 'Toutes' },
+        { key: 'todo', label: 'À faire' },
+        { key: 'done', label: 'Terminées' }
+      ]
+    }
+  },
 
-const filters = [
-  { key: 'all', label: 'Toutes' },
-  { key: 'todo', label: 'À faire' },
-  { key: 'done', label: 'Terminées' }
-]
+  // Valeurs lues depuis le store Pinia
+  computed: {
+    ...mapState(useTodosStore, ['shown', 'todos', 'filter', 'error', 'loading', 'remaining'])
+  },
 
-async function submit() {
-  const ok = await store.add(title.value)
-  if (ok) title.value = ''
+  // Au démarrage : on charge la liste et on ouvre le WebSocket
+  mounted() {
+    this.load()
+    this.connect()
+  },
+
+  // À la fermeture : on coupe le WebSocket
+  beforeUnmount() {
+    this.disconnect()
+  },
+
+  methods: {
+    // Fonctions du store utilisables directement dans le composant
+    ...mapActions(useTodosStore, ['load', 'connect', 'disconnect', 'add', 'markDone', 'remove', 'setFilter']),
+
+    async submit() {
+      const ok = await this.add(this.title)
+      if (ok) this.title = ''
+    }
+  }
 }
-
-onMounted(() => {
-  store.load()
-  store.connect()
-})
-
-onBeforeUnmount(() => {
-  store.disconnect()
-})
 </script>
 
 <template>
@@ -57,7 +73,7 @@ onBeforeUnmount(() => {
           type="button"
           class="chip"
           :class="{ active: filter === f.key }"
-          @click="store.setFilter(f.key)"
+          @click="setFilter(f.key)"
         >
           {{ f.label }}
         </button>
@@ -76,11 +92,11 @@ onBeforeUnmount(() => {
               v-if="!t.done"
               type="button"
               class="btn small success"
-              @click="store.markDone(t)"
+              @click="markDone(t)"
             >
               Terminer
             </button>
-            <button type="button" class="btn small danger" @click="store.remove(t)">
+            <button type="button" class="btn small danger" @click="remove(t)">
               Supprimer
             </button>
           </span>
